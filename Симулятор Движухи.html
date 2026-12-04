@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Симулятор Движухи — Прямой Эфир</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100%;
+            background-color: #090d16;
+            color: #ffffff;
+            font-family: 'Montserrat', sans-serif;
+            overflow-x: hidden;
+        }
+        .font-broadcast {
+            font-family: 'Oswald', sans-serif;
+            letter-spacing: 0.04em;
+        }
+
+        /* Анимированный фон эфирной студии */
+        .studio-bg {
+            background: radial-gradient(circle at 50% 25%, #1e293b 0%, #0f172a 55%, #060911 100%);
+            position: relative;
+        }
+        .studio-grid {
+            background-image: 
+                linear-gradient(rgba(234, 179, 8, 0.06) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(234, 179, 8, 0.06) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+
+        /* Анимации персонажа */
+        @keyframes idleBreathe {
+            0%, 100% { transform: scale(1) translateY(0px); }
+            50% { transform: scale(1.025) translateY(-4px); }
+        }
+        @keyframes speakNod {
+            0%, 100% { transform: scale(1.03) translateY(0px) rotate(0deg); }
+            25% { transform: scale(1.045) translateY(-5px) rotate(-0.8deg); }
+            50% { transform: scale(1.02) translateY(2px) rotate(0.6deg); }
+            75% { transform: scale(1.04) translateY(-3px) rotate(-0.4deg); }
+        }
+        @keyframes dvizhuhaZoom {
+            0% { transform: scale(1); filter: saturate(1) contrast(1); }
+            20% { transform: scale(1.16) rotate(-2deg); filter: saturate(1.8) contrast(1.25) drop-shadow(0 0 25px rgba(239, 68, 68, 0.9)); }
+            45% { transform: scale(1.12) rotate(2deg); filter: saturate(1.6) contrast(1.2) drop-shadow(0 0 20px rgba(245, 158, 11, 0.9)); }
+            100% { transform: scale(1.04) rotate(0deg); filter: saturate(1.25) contrast(1.1); }
+        }
+        @keyframes zastoySleep {
+            0% { transform: scale(1); filter: grayscale(0) brightness(1); }
+            100% { transform: scale(0.95) translateY(6px); filter: grayscale(0.88) brightness(0.72) contrast(0.9); }
+        }
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0, 0); }
+            15% { transform: translate(-8px, 6px); }
+            30% { transform: translate(8px, -6px); }
+            45% { transform: translate(-6px, -5px); }
+            60% { transform: translate(6px, 5px); }
+            75% { transform: translate(-4px, 3px); }
+        }
+        @keyframes pulseLive {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.35; transform: scale(0.85); }
+        }
+        @keyframes floatParticle {
+            0% { transform: translateY(0) scale(0.7) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-190px) scale(1.45) rotate(25deg); opacity: 0; }
+        }
+
+        .portrait-idle {
+            animation: idleBreathe 3.8s ease-in-out infinite;
+        }
+        .portrait-speaking {
+            animation: speakNod 0.42s ease-in-out infinite;
+        }
+        .portrait-dvizhuha {
+            animation: dvizhuhaZoom 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .portrait-zastoy {
+            animation: zastoySleep 0.9s ease-out forwards;
+        }
+        .shake-active {
+            animation: screenShake 0.45s ease-in-out;
+        }
+        .live-dot {
+            animation: pulseLive 1.2s infinite;
+        }
+        .particle-emoji {
+            position: fixed;
+            pointer-events: none;
+            z-index: 50;
+            font-size: 2rem;
+            animation: floatParticle 1.3s ease-out forwards;
+        }
+
+        /* Кнопки выбора */
+        .btn-dvizhuha {
+            background: linear-gradient(135deg, #dc2626 0%, #ea580c 55%, #d97706 100%);
+            box-shadow: 0 6px 22px rgba(220, 38, 38, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .btn-dvizhuha:active {
+            transform: scale(0.97);
+        }
+        .btn-zastoy {
+            background: linear-gradient(135deg, #334155 0%, #1e293b 100%);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.5);
+            transition: transform 0.12s ease, background 0.15s ease;
+        }
+        .btn-zastoy:active {
+            transform: scale(0.97);
+        }
+        .gold-border {
+            border: 1px solid rgba(250, 204, 21, 0.35);
+        }
+    </style>
+</head>
+<body class="studio-bg studio-grid">
+
+    <!-- Вспышка экрана при событиях -->
+    <div id="flash-overlay" class="fixed inset-0 pointer-events-none z-40 opacity-0 transition-opacity duration-300"></div>
+
+    <!-- Главный контейнер (адаптивный mobile-first) -->
+    <div id="app-wrapper" class="max-w-lg mx-auto min-h-screen flex flex-col justify-between px-3 py-3 sm:px-5 sm:py-5 relative z-10">
+
+        <!-- ВЕРХНЯЯ ПАНЕЛЬ ЭФИРА -->
+        <header class="flex flex-col gap-2.5">
+            <div class="flex items-center justify-between bg-slate-900/85 backdrop-blur-md gold-border rounded-2xl px-3.5 py-2 shadow-lg">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500 live-dot inline-block"></span>
+                    <span class="font-broadcast text-xs sm:text-sm uppercase tracking-wider text-amber-300 font-bold">ПРЯМОЙ ЭФИР • ЭКСТРЕННЫЙ СОВЕТ</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <button id="replay-voice-btn" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/30 active:scale-90 transition" title="Повторить фразу">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                    </button>
+                    <button id="mute-btn" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 active:scale-90 transition" title="Звук и озвучка">
+                        <svg id="icon-vol-on" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                        </svg>
+                        <svg id="icon-vol-off" class="w-4 h-4 text-rose-400 hidden" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ШКАЛА ДВИЖУХИ И ПОКАЗАТЕЛИ -->
+            <div class="bg-slate-900/90 backdrop-blur-md gold-border rounded-2xl p-3 shadow-xl">
+                <div class="flex justify-between items-center mb-1.5">
+                    <span class="font-broadcast text-sm sm:text-base uppercase text-amber-400 flex items-center gap-1.5">
+                        🔥 ШКАЛА ДВИЖУХИ
+                    </span>
+                    <span id="dvizhuha-percent" class="font-broadcast text-lg sm:text-xl font-bold text-white">50%</span>
+                </div>
+
+                <!-- Прогресс-бар -->
+                <div class="w-full h-4 bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-700 relative">
+                    <div id="dvizhuha-bar" class="h-full rounded-full transition-all duration-500 ease-out bg-gradient-to-r from-slate-400 via-amber-500 to-red-600" style="width: 50%;"></div>
+                </div>
+
+                <div class="flex justify-between items-center mt-1.5 text-[11px] sm:text-xs font-semibold">
+                    <span id="dvizhuha-status" class="text-amber-200">Умеренный темп</span>
+                    <span class="text-slate-400">Вопрос <span id="round-num" class="text-white font-bold">1</span> / <span id="round-total">10</span></span>
+                </div>
+
+                <!-- Мини-статы -->
+                <div class="grid grid-cols-2 gap-2 mt-2.5 pt-2 border-t border-slate-800 text-xs">
+                    <div class="flex items-center justify-between bg-slate-950/60 rounded-lg px-2.5 py-1.5">
+                        <span class="text-slate-400">Рейтинг:</span>
+                        <span id="stat-rating" class="font-bold text-sky-400">68.5%</span>
+                    </div>
+                    <div class="flex items-center justify-between bg-slate-950/60 rounded-lg px-2.5 py-1.5">
+                        <span class="text-slate-400">Индекс Бодрости:</span>
+                        <span id="stat-energy" class="font-bold text-orange-400">Норма</span>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ЦЕНТРАЛЬНАЯ СЦЕНА: ПОРТРЕТ + ОБЛАКО РЕЧИ -->
+        <main class="my-3 flex flex-col items-center justify-center relative">
+            <!-- Рамка портрета -->
+            <div id="portrait-frame" class="relative w-48 h-48 sm:w-56 sm:h-56 rounded-full p-1.5 bg-gradient-to-b from-amber-400 via-red-600 to-slate-900 shadow-[0_0_35px_rgba(234,179,8,0.3)] overflow-hidden">
+                <div class="w-full h-full rounded-full overflow-hidden bg-slate-800 relative">
+                    <img id="character-img" src="88.jpg" alt="Персонаж эфира" class="w-full h-full object-cover object-top portrait-idle">
+                    <!-- Оверлей паутины/застоя -->
+                    <div id="zastoy-overlay" class="absolute inset-0 bg-slate-900/45 backdrop-grayscale opacity-0 transition-opacity duration-500 flex items-center justify-center pointer-events-none">
+                        <span class="text-4xl">🕸️💤</span>
+                    </div>
+                    <!-- Оверлей огня/движухи -->
+                    <div id="dvizhuha-overlay" class="absolute inset-0 bg-gradient-to-t from-red-600/40 via-transparent to-amber-400/20 opacity-0 transition-opacity duration-300 pointer-events-none"></div>
+                </div>
+            </div>
+
+            <!-- Бейдж состояния под портретом -->
+            <div id="mood-badge" class="-mt-3.5 z-20 px-3.5 py-1 rounded-full bg-slate-900 border border-amber-400/60 text-xs font-extrabold uppercase tracking-wider text-amber-300 shadow-md">
+                🎙️ В ОЖИДАНИИ РЕШЕНИЯ
+            </div>
+
+            <!-- Субтитры / Реплика персонажа -->
+            <div class="w-full mt-3 bg-slate-900/90 backdrop-blur-md border border-slate-700/80 rounded-2xl p-3.5 shadow-lg relative">
+                <div class="flex items-center gap-1.5 mb-1">
+                    <span id="speaker-wave" class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">ПРЯМАЯ РЕЧЬ</span>
+                </div>
+                <p id="speech-text" class="text-sm sm:text-base font-semibold text-slate-100 leading-snug min-h-[2.75rem]">
+                    «Ну что, коллеги, в стране подозрительно спокойно. Пора принимать судьбоносные решения!»
+                </p>
+            </div>
+        </main>
+
+        <!-- КАРТОЧКА ВОПРОСА И КНОПКИ ВЫБОРА -->
+        <section id="gameplay-section" class="flex flex-col gap-2.5">
+            <div class="bg-gradient-to-b from-slate-800/95 to-slate-900/95 gold-border rounded-2xl p-4 shadow-2xl">
+                <div class="inline-block px-2.5 py-0.5 rounded bg-red-600/25 border border-red-500/40 text-red-300 text-[10px] font-bold uppercase tracking-wider mb-1.5">
+                    СРОЧНАЯ ПОВЕСТКА ДНЯ
+                </div>
+                <h2 id="question-title" class="font-broadcast text-xl sm:text-2xl text-white leading-tight">
+                    Что делаем с пенсиями в этом квартале?
+                </h2>
+                <p id="question-context" class="text-xs sm:text-sm text-slate-300 mt-1">
+                    Экономисты принесли два варианта: один скучный и спокойный, второй гарантирует бодрость всей стране.
+                </p>
+
+                <!-- Две кнопки выбора -->
+                <div class="grid grid-cols-1 gap-2.5 mt-4">
+                    <button id="choice-a-btn" class="w-full text-left p-3.5 rounded-xl font-bold text-sm sm:text-base text-white flex items-center justify-between gap-3 cursor-pointer">
+                        <span id="choice-a-text">Вариант А</span>
+                        <span id="choice-a-tag" class="shrink-0 text-xs px-2.5 py-1 rounded-lg bg-black/30 font-extrabold">🔥 ДВИЖУХА</span>
+                    </button>
+
+                    <button id="choice-b-btn" class="w-full text-left p-3.5 rounded-xl font-bold text-sm sm:text-base text-white flex items-center justify-between gap-3 cursor-pointer">
+                        <span id="choice-b-text">Вариант Б</span>
+                        <span id="choice-b-tag" class="shrink-0 text-xs px-2.5 py-1 rounded-lg bg-black/30 font-extrabold">💤 ЗАСТОЙ</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Саундборд быстрых мем-фраз -->
+            <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-2.5">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 px-1">
+                    🎛️ МЕМ-ПУЛЬТ (НАЖМИ ДЛЯ ОЗВУЧКИ):
+                </div>
+                <div class="grid grid-cols-3 gap-1.5">
+                    <button data-meme="dvizhuha" class="meme-btn py-2 px-1.5 rounded-xl bg-red-950/70 hover:bg-red-900/80 border border-red-500/40 text-[11px] sm:text-xs font-extrabold text-amber-200 active:scale-95 transition text-center">
+                        🔥 ХОЧЕТСЯ ДВИЖУХИ!
+                    </button>
+                    <button data-meme="zastoy" class="meme-btn py-2 px-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/50 text-[11px] sm:text-xs font-extrabold text-slate-300 active:scale-95 transition text-center">
+                        💤 ЗАСТОЙ, СКУКОТА
+                    </button>
+                    <button data-meme="urgent" class="meme-btn py-2 px-1.5 rounded-xl bg-amber-950/70 hover:bg-amber-900/80 border border-amber-500/40 text-[11px] sm:text-xs font-extrabold text-amber-300 active:scale-95 transition text-center">
+                        ⚡ ЭКСТРЕННЫЙ УКАЗ
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ЭКРАН ФИНАЛЬНЫХ ИТОГОВ (скрыт во время игры) -->
+        <section id="ending-section" class="hidden bg-gradient-to-b from-slate-800/95 to-slate-950/95 gold-border rounded-2xl p-5 shadow-2xl text-center">
+            <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-extrabold uppercase tracking-widest mb-2">
+                ИТОГИ ЭКСТРЕННОГО СОВЕЩАНИЯ
+            </div>
+            <h2 id="ending-rank" class="font-broadcast text-2xl sm:text-3xl text-white uppercase">
+                ГРОССМЕЙСТЕР ДВИЖУХИ
+            </h2>
+            <p id="ending-desc" class="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
+                Страна заряжена на 100%! Ни секунды покоя, везде кипит работа и реформы.
+            </p>
+
+            <div class="grid grid-cols-2 gap-2.5 my-4 text-left">
+                <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3">
+                    <div class="text-[11px] text-slate-400">Итоговая Движуха</div>
+                    <div id="end-dvizhuha" class="font-broadcast text-2xl text-amber-400">85%</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3">
+                    <div class="text-[11px] text-slate-400">Народный Рейтинг</div>
+                    <div id="end-rating" class="font-broadcast text-2xl text-sky-400">79.4%</div>
+                </div>
+            </div>
+
+            <button id="restart-btn" class="w-full py-3.5 rounded-xl btn-dvizhuha font-broadcast text-lg uppercase tracking-wider text-white cursor-pointer">
+                🔄 НАЧАТЬ ЗАНОВО
+            </button>
+        </section>
+
+    </div>
+
+    <!-- СТАРТОВЫЙ ЭКРАН ДЛЯ АКТИВАЦИИ ЗВУКА НА МОБИЛЬНЫХ -->
+    <div id="start-modal" class="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="max-w-sm w-full bg-slate-900 gold-border rounded-3xl p-6 text-center shadow-2xl">
+            <div class="w-24 h-24 mx-auto rounded-full p-1 bg-gradient-to-tr from-amber-400 to-red-600 mb-4 overflow-hidden shadow-lg">
+                <img src="88.jpg" alt="Ведущий" class="w-full h-full object-cover object-top rounded-full">
+            </div>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-600/20 border border-red-500/40 text-red-400 text-[11px] font-bold uppercase mb-2">
+                <span class="w-2 h-2 rounded-full bg-red-500 live-dot"></span>
+                САТИРИЧЕСКИЙ СИМУЛЯТОР
+            </div>
+            <h1 class="font-broadcast text-3xl sm:text-4xl text-white uppercase">СИМУЛЯТОР ДВИЖУХИ</h1>
+            <p class="text-xs sm:text-sm text-slate-300 mt-2 mb-5 leading-relaxed">
+                Принимайте судьбоносные решения в прямом эфире! Выбирайте между <b>🔥 Движухой</b> и <b>💤 Застоем</b> с живой озвучкой и спецэффектами.
+            </p>
+            <button id="start-game-btn" class="w-full py-3.5 rounded-xl btn-dvizhuha font-broadcast text-xl uppercase tracking-wider text-white cursor-pointer">
+                🎙️ ВЫЙТИ В ПРЯМОЙ ЭФИР
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ЗВУКОВОЙ СИНТЕЗАТОР (Web Audio API) + ГОЛОСОВАЯ ОЗВУЧКА (Web Speech API)
+         */
+        class BroadcastAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.ruVoice = null;
+                this.lastSpokenText = '';
+
+                if ('speechSynthesis' in window) {
+                    const loadVoices = () => {
+                        const voices = window.speechSynthesis.getVoices();
+                        // Ищем мужской или глубокий русский голос
+                        this.ruVoice =
+                            voices.find(v => v.lang.includes('ru') && (v.name.includes('Dmitry') || v.name.includes('Pavel') || v.name.includes('Yuri') || v.name.includes('Maxim') || v.name.includes('Male'))) ||
+                            voices.find(v => v.lang.includes('ru')) ||
+                            null;
+                    };
+                    loadVoices();
+                    window.speechSynthesis.onvoiceschanged = loadVoices;
+                }
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                }
+                return this.muted;
+            }
+
+            // Эффект "ДВИЖУХА!" — мощный эпичный аккорд + басовый удар
+            playDvizhuhaSFX() {
+                this.init();
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+
+                // Басовый дроп
+                const bass = this.ctx.createOscillator();
+                const bassGain = this.ctx.createGain();
+                bass.type = 'sawtooth';
+                bass.frequency.setValueAtTime(140, now);
+                bass.frequency.exponentialRampToValueAtTime(42, now + 0.45);
+                bassGain.gain.setValueAtTime(0.24, now);
+                bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                bass.connect(bassGain);
+                bassGain.connect(this.ctx.destination);
+                bass.start(now);
+                bass.stop(now + 0.52);
+
+                // Эпичный фанфарный аккорд
+                [261.63, 329.63, 392.00, 523.25].forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(freq, now + idx * 0.04);
+                    gain.gain.setValueAtTime(0.09, now + idx * 0.04);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now + idx * 0.04);
+                    osc.stop(now + 0.68);
+                });
+            }
+
+            // Эффект "ЗАСТОЙ / СКУКОТА" — грустный нисходящий тромбон
+            playZastoySFX() {
+                this.init();
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = [293.66, 277.18, 261.63, 246.94];
+                notes.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    const start = now + i * 0.22;
+                    const dur = i === 3 ? 0.55 : 0.2;
+                    osc.frequency.setValueAtTime(freq, start);
+                    if (i === 3) {
+                        osc.frequency.linearRampToValueAtTime(freq - 18, start + dur);
+                    }
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.value = 550;
+
+                    gain.gain.setValueAtTime(0.09, start);
+                    gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(start);
+                    osc.stop(start + dur + 0.02);
+                });
+            }
+
+            // Голосовая озвучка текста
+            speak(text, onStart, onEnd) {
+                this.lastSpokenText = text;
+                if (this.muted || !('speechSynthesis' in window)) {
+                    if (onStart) onStart();
+                    setTimeout(() => { if (onEnd) onEnd(); }, 1400);
+                    return;
+                }
+
+                try {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.lang = 'ru-RU';
+                    if (this.ruVoice) utter.voice = this.ruVoice;
+                    utter.pitch = 0.82; // Уверенный низкий тембр
+                    utter.rate = 0.96;  // Размеренная речь
+
+                    utter.onstart = () => { if (onStart) onStart(); };
+                    utter.onend = () => { if (onEnd) onEnd(); };
+                    utter.onerror = () => { if (onEnd) onEnd(); };
+
+                    window.speechSynthesis.speak(utter);
+                } catch (e) {
+                    if (onEnd) onEnd();
+                }
+            }
+
+            replay() {
+                if (this.lastSpokenText) {
+                    this.speak(this.lastSpokenText, setSpeakingState(true), setSpeakingState(false));
+                }
+            }
+        }
+
+        const audio = new BroadcastAudio();
+
+        /**
+         * БАЗА САТИРИЧЕСКИХ ВОПРОСОВ И РЕАКЦИЙ (12 ДИЛЕММ)
+         */
+        const QUESTIONS_BANK = [
+            {
+                title: "Что делаем с пенсиями в этом квартале?",
+                context: "Экономисты принесли два варианта: спокойный и реформаторский.",
+                dvizhuhaChoice: "Уменьшить пенсию и запустить мега-реформу",
+                zastoyChoice: "Повысить выплаты и оставить всё как есть",
+                dvizhuhaReply: "Вот это я понимаю — пошла движуха! Когда всё бурлит, тогда начинается настоящая жизнь!",
+                zastoyReply: "Ну вот, опять застой... Всё тихо, спокойно, размеренно — скукота! Хочется движухи!"
+            },
+            {
+                title: "Курс рубля сегодня подозрительно стабильный...",
+                context: "Уже три часа ни одного скачка на графиках. Трейдеры засыпают.",
+                dvizhuhaChoice: "Устроить валютные качели для тонуса",
+                zastoyChoice: "Зафиксировать курс и не трогать",
+                dvizhuhaReply: "Отлично! Графики полетели, аналитики проснулись — пошла настоящая движуха!",
+                zastoyReply: "Скука смертная. Никакого адреналина, полный застой на бирже."
+            },
+            {
+                title: "В стране слишком тихо в пятницу вечером",
+                context: "В новостях обсуждают урожай кабачков и прогноз погоды.",
+                dvizhuhaChoice: "Выступить с экстренным заявлением в 23:55",
+                zastoyChoice: "Пожелать всем хороших выходных",
+                dvizhuhaReply: "Правильно! Пусть все сидят у экранов и гадают, что будет дальше. Движуха!",
+                zastoyReply: "Все пошли спать... Какая скукота, никакого драйва!"
+            },
+            {
+                title: "Налоги и сборы: куда крутим ручку?",
+                context: "Бюджет сходится копейка в копейку, но душе не хватает размаха.",
+                dvizhuhaChoice: "Ввести прогрессивный налог на тишину и спокойствие",
+                zastoyChoice: "Снизить сборы и объявить налоговые каникулы",
+                dvizhuhaReply: "Гениально! Сразу все зашевелились, засуетились — вот это движуха!",
+                zastoyReply: "Опять тишь да гладь. Никто даже не спорит — застой!"
+            },
+            {
+                title: "Интернет работает без единого сбоя уже 4 часа",
+                context: "Пользователи спокойно смотрят котиков и не обновляют ленту новостей.",
+                dvizhuhaChoice: "Провести внеплановые учения по суверенному трафику",
+                zastoyChoice: "Оставить стабильный коннект на выходные",
+                dvizhuhaReply: "Пошла жара! Сразу все побежали проверять связь — настоящая движуха!",
+                zastoyReply: "Сидят, котиков листают... Никакой интриги, сплошной застой."
+            },
+            {
+                title: "Цены на гречку и сахар замерли на месте",
+                context: "В магазинах полные полки, никакого ажиотажа.",
+                dvizhuhaChoice: "Запустить слух о стратегическом дефиците",
+                zastoyChoice: "Удержать цены на прежнем уровне",
+                dvizhuhaReply: "Вот теперь другое дело! Тележки поехали, очереди выстроились — движуха!",
+                zastoyReply: "Никакого ажиотажа. Всё лежит ровно, скучно, застой!"
+            },
+            {
+                title: "Перевод часов: зимнее или летнее время?",
+                context: "Люди уже привыкли к текущему расписанию и перестали путаться.",
+                dvizhuhaChoice: "Перевести стрелки на 47 минут вперёд",
+                zastoyChoice: "Оставить время без изменений",
+                dvizhuhaReply: "Отличная встряска! Теперь никто не знает, который час — пошла движуха!",
+                zastoyReply: "Все приходят вовремя, всё по расписанию... Ужасная скукота!"
+            },
+            {
+                title: "Коммунальные тарифы перед началом сезона",
+                context: "Квитанции выглядят слишком привычно и не вызывают эмоций.",
+                dvizhuhaChoice: "Проиндексировать с коэффициентом бодрости",
+                zastoyChoice: "Заморозить тарифы до следующего года",
+                dvizhuhaReply: "Сразу обсуждения на каждой кухне! Вот она, народная движуха!",
+                zastoyReply: "Тишина в подъездах, никто даже не шумит. Полный застой."
+            },
+            {
+                title: "Утильсбор и цены на автомобили",
+                context: "Авторынок вошёл в спокойную фазу без резких новостей.",
+                dvizhuhaChoice: "Поднять утильсбор ради великих свершений",
+                zastoyChoice: "Сделать льготные автокредиты",
+                dvizhuhaReply: "Мощный ход! Автосалоны гудят, перекупы в тонусе — движуха!",
+                zastoyReply: "Скучно. Никаких резких поворотов, всё предсказуемо."
+            },
+            {
+                title: "Рабочая неделя: как организуем график?",
+                context: "Граждане привыкли к пятидневке и планируют отпуска.",
+                dvizhuhaChoice: "Сделать шестидневку ради рывка",
+                zastoyChoice: "Ввести сокращённую пятницу",
+                dvizhuhaReply: "Трудовой энтузиазм бьёт ключом! Ни минуты покоя, только движуха!",
+                zastoyReply: "Все отдыхают, расслабились... Хочется движухи, а кругом застой!"
+            },
+            {
+                title: "Куда направим резервный фонд?",
+                context: "В кубышке накопилась круглая сумма.",
+                dvizhuhaChoice: "Вложить в мега-стройку века без сметы",
+                zastoyChoice: "Положить под скромный процент на чёрный день",
+                dvizhuhaReply: "Масштаб! Размах! Экскаваторы ревут — вот это движуха!",
+                zastoyReply: "Лежат себе деньги и лежат... Скукота!"
+            },
+            {
+                title: "Финальный указ в прямом эфире!",
+                context: "Миллионы зрителей ждут, каким будет главный итог совещания.",
+                dvizhuhaChoice: "Объявить эпоху великих перемен и турбулентности!",
+                zastoyChoice: "Подписать указ о полной тишине и стабильности",
+                dvizhuhaReply: "Когда пули свистят у виска, вот тогда начинается жизнь! Пошла максимальная движуха!",
+                zastoyReply: "Ну вот, убаюкали всю страну... Тишина, спокойствие, застой..."
+            }
+        ];
+
+        const MEME_LINES = {
+            dvizhuha: {
+                text: "Знаете, когда всё спокойно, размеренно, стабильно — нам скучно! Застой! Хочется движухи!",
+                type: "dvizhuha"
+            },
+            zastoy: {
+                text: "Ну вот, опять тишь да гладь... Скукота! Никакой интриги, сплошной застой!",
+                type: "zastoy"
+            },
+            urgent: {
+                text: "Коллеги, прошу отнестись к этому с пониманием! Времени на раскачку нет, пошла движуха!",
+                type: "dvizhuha"
+            }
+        };
+
+        /**
+         * СОСТОЯНИЕ ИГРЫ
+         */
+        const MAX_ROUNDS = 10;
+        let state = {
+            dvizhuha: 50,
+            rating: 68.5,
+            roundIndex: 0,
+            deck: [],
+            isTransitioning: false,
+            dvizhuhaCount: 0
+        };
+
+        // DOM элементы
+        const appWrapper = document.getElementById('app-wrapper');
+        const characterImg = document.getElementById('character-img');
+        const zastoyOverlay = document.getElementById('zastoy-overlay');
+        const dvizhuhaOverlay = document.getElementById('dvizhuha-overlay');
+        const moodBadge = document.getElementById('mood-badge');
+        const speechText = document.getElementById('speech-text');
+        const speakerWave = document.getElementById('speaker-wave');
+        const flashOverlay = document.getElementById('flash-overlay');
+
+        const dvizhuhaPercent = document.getElementById('dvizhuha-percent');
+        const dvizhuhaBar = document.getElementById('dvizhuha-bar');
+        const dvizhuhaStatus = document.getElementById('dvizhuha-status');
+        const roundNum = document.getElementById('round-num');
+        const roundTotal = document.getElementById('round-total');
+        const statRating = document.getElementById('stat-rating');
+        const statEnergy = document.getElementById('stat-energy');
+
+        const questionTitle = document.getElementById('question-title');
+        const questionContext = document.getElementById('question-context');
+        const choiceABtn = document.getElementById('choice-a-btn');
+        const choiceBBtn = document.getElementById('choice-b-btn');
+        const choiceAText = document.getElementById('choice-a-text');
+        const choiceBText = document.getElementById('choice-b-text');
+        const choiceATag = document.getElementById('choice-a-tag');
+        const choiceBTag = document.getElementById('choice-b-tag');
+
+        const gameplaySection = document.getElementById('gameplay-section');
+        const endingSection = document.getElementById('ending-section');
+
+        function setSpeakingState(isSpeaking) {
+            return () => {
+                if (isSpeaking) {
+                    speakerWave.classList.add('animate-ping', 'bg-amber-400');
+                    if (!characterImg.classList.contains('portrait-dvizhuha') && !characterImg.classList.contains('portrait-zastoy')) {
+                        characterImg.classList.remove('portrait-idle');
+                        characterImg.classList.add('portrait-speaking');
+                    }
+                } else {
+                    speakerWave.classList.remove('animate-ping', 'bg-amber-400');
+                    characterImg.classList.remove('portrait-speaking');
+                    if (!characterImg.classList.contains('portrait-dvizhuha') && !characterImg.classList.contains('portrait-zastoy')) {
+                        characterImg.classList.add('portrait-idle');
+                    }
+                }
+            };
+        }
+
+        function spawnParticles(emojis, count = 12) {
+            for (let i = 0; i < count; i++) {
+                const el = document.createElement('div');
+                el.className = 'particle-emoji';
+                el.textContent = emojis[Math.floor(Math.random() * emojis.length)];
+                el.style.left = (15 + Math.random() * 70) + 'vw';
+                el.style.top = (35 + Math.random() * 35) + 'vh';
+                el.style.animationDelay = (Math.random() * 0.25) + 's';
+                document.body.appendChild(el);
+                setTimeout(() => el.remove(), 1500);
+            }
+        }
+
+        function triggerVisualEffect(type) {
+            characterImg.classList.remove('portrait-idle', 'portrait-speaking', 'portrait-dvizhuha', 'portrait-zastoy');
+            void characterImg.offsetWidth; // перезапуск CSS-анимации
+
+            if (type === 'dvizhuha') {
+                characterImg.classList.add('portrait-dvizhuha');
+                dvizhuhaOverlay.style.opacity = '1';
+                zastoyOverlay.style.opacity = '0';
+
+                // Тряска экрана и красная вспышка
+                appWrapper.classList.remove('shake-active');
+                void appWrapper.offsetWidth;
+                appWrapper.classList.add('shake-active');
+
+                flashOverlay.style.backgroundColor = 'rgba(239, 68, 68, 0.28)';
+                flashOverlay.style.opacity = '1';
+                setTimeout(() => { flashOverlay.style.opacity = '0'; }, 240);
+
+                moodBadge.textContent = '🔥 ПОШЛА ДВИЖУХА!';
+                moodBadge.className = '-mt-3.5 z-20 px-3.5 py-1 rounded-full bg-red-950 border border-amber-400 text-xs font-extrabold uppercase tracking-wider text-amber-300 shadow-lg';
+
+                spawnParticles(['🔥', '⚡', '🚀', '💥', '📈'], 14);
+                audio.playDvizhuhaSFX();
+            } else {
+                characterImg.classList.add('portrait-zastoy');
+                zastoyOverlay.style.opacity = '1';
+                dvizhuhaOverlay.style.opacity = '0';
+
+                flashOverlay.style.backgroundColor = 'rgba(100, 116, 139, 0.25)';
+                flashOverlay.style.opacity = '1';
+                setTimeout(() => { flashOverlay.style.opacity = '0'; }, 350);
+
+                moodBadge.textContent = '💤 ЗАСТОЙ И СКУКОТА';
+                moodBadge.className = '-mt-3.5 z-20 px-3.5 py-1 rounded-full bg-slate-900 border border-slate-500 text-xs font-extrabold uppercase tracking-wider text-slate-300 shadow-md';
+
+                spawnParticles(['💤', '🥱', '🕸️', '🐌', '📉'], 10);
+                audio.playZastoySFX();
+            }
+        }
+
+        function resetCharacterPose() {
+            characterImg.classList.remove('portrait-dvizhuha', 'portrait-zastoy', 'portrait-speaking');
+            characterImg.classList.add('portrait-idle');
+            zastoyOverlay.style.opacity = '0';
+            dvizhuhaOverlay.style.opacity = '0';
+            moodBadge.textContent = '🎙️ В ОЖИДАНИИ РЕШЕНИЯ';
+            moodBadge.className = '-mt-3.5 z-20 px-3.5 py-1 rounded-full bg-slate-900 border border-amber-400/60 text-xs font-extrabold uppercase tracking-wider text-amber-300 shadow-md';
+        }
+
+        function updateStatsUI() {
+            state.dvizhuha = Math.max(0, Math.min(100, state.dvizhuha));
+            dvizhuhaPercent.textContent = `${state.dvizhuha}%`;
+            dvizhuhaBar.style.width = `${state.dvizhuha}%`;
+            statRating.textContent = `${state.rating.toFixed(1)}%`;
+
+            if (state.dvizhuha >= 80) {
+                dvizhuhaStatus.textContent = '🔥 Максимальная движуха!';
+                dvizhuhaStatus.className = 'text-red-400 font-bold';
+                statEnergy.textContent = 'Турбо-режим';
+                statEnergy.className = 'font-bold text-red-400';
+            } else if (state.dvizhuha >= 55) {
+                dvizhuhaStatus.textContent = '⚡ Бодрая динамика';
+                dvizhuhaStatus.className = 'text-amber-300 font-bold';
+                statEnergy.textContent = 'Высокий';
+                statEnergy.className = 'font-bold text-amber-300';
+            } else if (state.dvizhuha >= 30) {
+                dvizhuhaStatus.textContent = '😐 Умеренный темп';
+                dvizhuhaStatus.className = 'text-slate-300';
+                statEnergy.textContent = 'Средний';
+                statEnergy.className = 'font-bold text-sky-300';
+            } else {
+                dvizhuhaStatus.textContent = '💤 Полный застой, скукота';
+                dvizhuhaStatus.className = 'text-slate-400 font-bold';
+                statEnergy.textContent = 'Сонный';
+                statEnergy.className = 'font-bold text-slate-400';
+            }
+        }
+
+        function renderQuestion() {
+            resetCharacterPose();
+            const q = state.deck[state.roundIndex];
+            roundNum.textContent = state.roundIndex + 1;
+            roundTotal.textContent = MAX_ROUNDS;
+
+            questionTitle.textContent = q.title;
+            questionContext.textContent = q.context;
+            speechText.textContent = `«${q.title}»`;
+
+            // Перемешиваем порядок кнопок, чтобы выбор не был однообразным
+            const dvizhuhaFirst = Math.random() > 0.45;
+            if (dvizhuhaFirst) {
+                setupChoiceButton(choiceABtn, choiceAText, choiceATag, q.dvizhuhaChoice, 'dvizhuha', q);
+                setupChoiceButton(choiceBBtn, choiceBText, choiceBTag, q.zastoyChoice, 'zastoy', q);
+            } else {
+                setupChoiceButton(choiceABtn, choiceAText, choiceATag, q.zastoyChoice, 'zastoy', q);
+                setupChoiceButton(choiceBBtn, choiceBText, choiceBTag, q.dvizhuhaChoice, 'dvizhuha', q);
+            }
+
+            audio.speak(q.title, setSpeakingState(true), setSpeakingState(false));
+        }
+
+        function setupChoiceButton(btn, textEl, tagEl, text, type, questionObj) {
+            textEl.textContent = text;
+            if (type === 'dvizhuha') {
+                btn.className = 'w-full text-left p-3.5 rounded-xl font-bold text-sm sm:text-base text-white flex items-center justify-between gap-3 cursor-pointer btn-dvizhuha';
+                tagEl.textContent = '🔥 ДВИЖУХА';
+                tagEl.className = 'shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-black/35 text-amber-200 font-extrabold';
+            } else {
+                btn.className = 'w-full text-left p-3.5 rounded-xl font-bold text-sm sm:text-base text-slate-100 flex items-center justify-between gap-3 cursor-pointer btn-zastoy';
+                tagEl.textContent = '💤 ЗАСТОЙ';
+                tagEl.className = 'shrink-0 text-[11px] px-2.5 py-1 rounded-lg bg-slate-950/70 text-slate-400 font-extrabold';
+            }
+
+            btn.onclick = () => handleChoice(type, questionObj);
+        }
+
+        function handleChoice(type, questionObj) {
+            if (state.isTransitioning) return;
+            state.isTransitioning = true;
+
+            // Блокируем повторные клики на время реакции
+            choiceABtn.disabled = true;
+            choiceBBtn.disabled = true;
+
+            let replyText = '';
+            if (type === 'dvizhuha') {
+                state.dvizhuha += 16;
+                state.rating = Math.min(99.9, state.rating + (Math.random() * 3.5 + 1.2));
+                state.dvizhuhaCount++;
+                replyText = questionObj.dvizhuhaReply;
+            } else {
+                state.dvizhuha -= 16;
+                state.rating = Math.max(12.0, state.rating - (Math.random() * 2.5 + 0.8));
+                replyText = questionObj.zastoyReply;
+            }
+
+            updateStatsUI();
+            triggerVisualEffect(type);
+            speechText.textContent = `«${replyText}»`;
+
+            let advanced = false;
+            const proceedNext = () => {
+                if (advanced) return;
+                advanced = true;
+
+                choiceABtn.disabled = false;
+                choiceBBtn.disabled = false;
+                state.isTransitioning = false;
+                state.roundIndex++;
+
+                if (state.roundIndex >= MAX_ROUNDS || state.dvizhuha >= 100 || state.dvizhuha <= 0) {
+                    showEnding();
+                } else {
+                    renderQuestion();
+                }
+            };
+
+            audio.speak(replyText, setSpeakingState(true), () => {
+                setSpeakingState(false)();
+                setTimeout(proceedNext, 650);
+            });
+
+            // Страховочный таймер перехода, если браузер не вызвал onend
+            setTimeout(proceedNext, 5200);
+        }
+
+        function showEnding() {
+            gameplaySection.classList.add('hidden');
+            endingSection.classList.remove('hidden');
+
+            const endDvizhuha = document.getElementById('end-dvizhuha');
+            const endRating = document.getElementById('end-rating');
+            const endingRank = document.getElementById('ending-rank');
+            const endingDesc = document.getElementById('ending-desc');
+
+            endDvizhuha.textContent = `${state.dvizhuha}%`;
+            endRating.textContent = `${state.rating.toFixed(1)}%`;
+
+            let outroSpeech = '';
+            if (state.dvizhuha >= 75) {
+                triggerVisualEffect('dvizhuha');
+                endingRank.textContent = '🔥 ГРОССМЕЙСТЕР ДВИЖУХИ';
+                endingDesc.textContent = 'Ни секунды покоя! Страна в максимальном тонусе, новости обновляются каждые пять секунд, скучать точно некогда!';
+                outroSpeech = 'Блестящий итог! Вот это настоящая движуха, скучно точно никому не было!';
+            } else if (state.dvizhuha <= 30) {
+                triggerVisualEffect('zastoy');
+                endingRank.textContent = '💤 МАСТЕР ВЕЧНОГО ЗАСТОЯ';
+                endingDesc.textContent = 'В стране наступила абсолютная тишина и покой. Все настолько расслабились, что уснули прямо на совещании.';
+                outroSpeech = 'Ну вот и всё... Полный застой, тишина и скукота. В следующий раз надо больше движухи!';
+            } else {
+                resetCharacterPose();
+                endingRank.textContent = '⚖️ СТРАТЕГ ЗОЛОТОЙ СЕРЕДИНЫ';
+                endingDesc.textContent = 'Вы мастерски чередовали реформы со спокойствием: и народ взбодрили, и совсем уж уснуть не дали.';
+                outroSpeech = 'Что ж, баланс соблюдён. И движуха была, и передохнуть успели!';
+            }
+
+            speechText.textContent = `«${outroSpeech}»`;
+            audio.speak(outroSpeech, setSpeakingState(true), setSpeakingState(false));
+        }
+
+        function startNewGame() {
+            state.dvizhuha = 50;
+            state.rating = 68.5;
+            state.roundIndex = 0;
+            state.isTransitioning = false;
+            state.dvizhuhaCount = 0;
+
+            // Перемешиваем 10 случайных вопросов из банка
+            state.deck = [...QUESTIONS_BANK]
+                .sort(() => Math.random() - 0.5)
+                .slice(0, MAX_ROUNDS);
+
+            endingSection.classList.add('hidden');
+            gameplaySection.classList.remove('hidden');
+            choiceABtn.disabled = false;
+            choiceBBtn.disabled = false;
+
+            updateStatsUI();
+            renderQuestion();
+        }
+
+        // Инициализация кнопок управления
+        document.getElementById('start-game-btn').addEventListener('click', () => {
+            audio.init();
+            document.getElementById('start-modal').classList.add('hidden');
+            startNewGame();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            startNewGame();
+        });
+
+        document.getElementById('replay-voice-btn').addEventListener('click', () => {
+            audio.replay();
+        });
+
+        document.getElementById('mute-btn').addEventListener('click', () => {
+            const isMuted = audio.toggleMute();
+            document.getElementById('icon-vol-on').classList.toggle('hidden', isMuted);
+            document.getElementById('icon-vol-off').classList.toggle('hidden', !isMuted);
+        });
+
+        // Саундборд быстрых фраз
+        document.querySelectorAll('.meme-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const key = btn.getAttribute('data-meme');
+                const item = MEME_LINES[key];
+                if (!item) return;
+
+                triggerVisualEffect(item.type);
+                speechText.textContent = `«${item.text}»`;
+                audio.speak(item.text, setSpeakingState(true), () => {
+                    setSpeakingState(false)();
+                    setTimeout(() => {
+                        if (!state.isTransitioning) resetCharacterPose();
+                    }, 900);
+                });
+            });
+        });
+    </script>
+</body>
+</html>
